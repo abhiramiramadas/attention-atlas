@@ -1,0 +1,9 @@
+
+== Addition == vocab 13 | params 664,192 | steps 6000
+  step  1000 | loss 1.838 | token  37.3% | sequence   0.0% |    32s
+  step  2000 | loss 1.687 | token  43.3% | sequence   0.0% |    65s
+  step  3000 | loss 1.672 | token  42.3% | sequence   0.0% |    98s
+  step  4000 | loss 1.676 | token  40.5% | sequence   0.0% |   132s
+  step  5000 | loss 1.649 | token  41.7% | sequence   0.0% |   164s
+  step  6000 | loss 1.652 | token  41.2% | sequence   0.0% |   197s
+  final (1000 held-out examples): token 39.5% | sequence 0.2%

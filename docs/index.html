@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention Atlas</title>
+<meta name="description" content="A from-scratch Transformer, and a map of what its attention heads learned.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f3eee4;
+    --paper-2: #ebe4d6;
+    --ink: #1b2236;
+    --ink-soft: #5b6072;
+    --rule: #cfc6b4;
+    --accent: #b8431b;
+    --good: #2f6b4f;
+    --serif: "Instrument Serif", Georgia, serif;
+    --sans: Inter, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); }
+  body { margin: 0; color: var(--ink); font: 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+  header { border-bottom: 1px solid var(--ink); padding: 26px 0 0; }
+  .kicker { display: flex; justify-content: space-between; font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+  h1 { font: 400 clamp(56px, 10vw, 128px)/.9 var(--serif); letter-spacing: -.02em; margin: 34px 0 16px; }
+  h1 em { color: var(--accent); }
+  .dek { font: italic 400 clamp(20px, 2.4vw, 27px)/1.3 var(--serif); max-width: 760px; margin: 0 0 30px; color: var(--ink); }
+  .dek span { color: var(--ink-soft); }
+
+  nav.tasks { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--rule); }
+  nav.tasks button { all: unset; cursor: pointer; padding: 16px 18px 18px; border-right: 1px solid var(--rule); transition: background .15s; }
+  nav.tasks button:last-child { border-right: 0; }
+  nav.tasks button:hover { background: var(--paper-2); }
+  nav.tasks button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  nav.tasks .t { font: 400 28px/1 var(--serif); display: block; }
+  nav.tasks .s { font: 11px/1.4 var(--mono); opacity: .7; display: block; margin-top: 8px; }
+
+  section { padding: 44px 0; border-bottom: 1px solid var(--rule); }
+  .sec-head { display: grid; grid-template-columns: 200px 1fr; gap: 28px; margin-bottom: 26px; }
+  .num { font: 500 11px/1.8 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  h2 { font: 400 40px/1 var(--serif); margin: 0 0 10px; }
+  .sec-head p { margin: 0; color: var(--ink-soft); max-width: 640px; }
+
+  .example { display: grid; grid-template-columns: 200px 1fr; gap: 28px; align-items: start; }
+  .rowlabel { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); padding-top: 12px; }
+  .tokens { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .tok { font: 500 18px/1 var(--mono); min-width: 38px; height: 42px; display: grid; place-items: center; border: 1px solid var(--ink); background: #fbf8f2; transition: background .12s, color .12s; }
+  .tok.hl { background: var(--ink); color: var(--paper); }
+  .tok.bad { border-color: var(--accent); color: var(--accent); }
+  .tok.dim { border-style: dashed; color: var(--ink-soft); }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn { all: unset; cursor: pointer; font: 500 12px/1 var(--mono); letter-spacing: .06em; border: 1px solid var(--ink); padding: 10px 14px; }
+  .btn:hover { background: var(--ink); color: var(--paper); }
+  .seg { display: inline-flex; border: 1px solid var(--ink); }
+  .seg button { all: unset; cursor: pointer; font: 500 12px/1 var(--mono); padding: 10px 14px; border-right: 1px solid var(--ink); }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .verdict { font: 12px var(--mono); color: var(--good); }
+  .verdict.bad { color: var(--accent); }
+
+  .heads-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; align-items: start; }
+  .grid { display: grid; gap: 14px 12px; }
+  .grid .cell { cursor: pointer; }
+  .grid .cell canvas { width: 100%; aspect-ratio: 1; display: block; border: 1px solid var(--rule); image-rendering: pixelated; transition: outline-color .1s; outline: 2px solid transparent; outline-offset: 2px; }
+  .grid .cell:hover canvas { outline-color: var(--rule); }
+  .grid .cell.on canvas { outline-color: var(--accent); }
+  .grid .cap { font: 11px/1 var(--mono); color: var(--ink-soft); margin-top: 6px; display: flex; justify-content: space-between; }
+  .grid .rowhead { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); grid-column: 1 / -1; margin-top: 6px; }
+  .focus { position: sticky; top: 20px; }
+  .focus h3 { font: 400 30px/1 var(--serif); margin: 0 0 4px; }
+  .focus .sub { font: 12px/1.4 var(--mono); color: var(--ink-soft); margin-bottom: 16px; min-height: 17px; }
+  #big { width: 100%; display: block; }
+  .readout { font: 13px/1.5 var(--mono); margin-top: 12px; min-height: 20px; }
+  .readout b { color: var(--accent); font-weight: 500; }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+  .stat { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); margin-bottom: 26px; }
+  .stat div { padding: 16px 18px; border-right: 1px solid var(--rule); }
+  .stat div:last-child { border-right: 0; }
+  .stat b { font: 400 40px/1 var(--serif); display: block; }
+  .stat span { font: 11px/1.3 var(--mono); color: var(--ink-soft); text-transform: uppercase; letter-spacing: .08em; }
+  svg text { font: 11px var(--mono); fill: var(--ink-soft); }
+  .legend { font: 11px var(--mono); color: var(--ink-soft); display: flex; gap: 16px; margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 2px; vertical-align: middle; margin-right: 6px; }
+
+  .notes { columns: 2; column-gap: 40px; color: var(--ink); }
+  .notes p { margin: 0 0 14px; break-inside: avoid; }
+  .notes b { font-family: var(--serif); font-weight: 400; font-size: 20px; }
+  footer { padding: 30px 0 60px; font: 12px/1.6 var(--mono); color: var(--ink-soft); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  footer a { color: var(--ink); }
+  .err { padding: 40px 0; font: 14px var(--mono); color: var(--accent); }
+
+  @media (max-width: 860px) {
+    nav.tasks { grid-template-columns: 1fr 1fr; }
+    .sec-head, .example, .heads-layout, .two { grid-template-columns: 1fr; gap: 14px; }
+    .focus { position: static; }
+    .stat { grid-template-columns: 1fr 1fr; }
+    .notes { columns: 1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="kicker"><span>After Vaswani et al., 2017</span><span>PyTorch · from scratch</span></div>
+    <h1>Attention <em>Atlas</em></h1>
+    <p class="dek">A Transformer built line by line from <i>Attention Is All You Need</i>, taught four small tasks — <span>and a map of what every one of its attention heads decided to look at.</span></p>
+  </div>
+  <div class="wrap"><nav class="tasks" id="tasks"></nav></div>
+</header>
+
+<main class="wrap" id="main">
+  <section>
+    <div class="sec-head">
+      <div class="num">I · The task</div>
+      <div><h2 id="task-title">—</h2><p id="task-desc"></p></div>
+    </div>
+    <div class="example">
+      <div class="rowlabel">Input</div><div class="tokens" id="src"></div>
+      <div class="rowlabel">Model output</div><div class="tokens" id="pred"></div>
+      <div></div>
+      <div class="controls">
+        <button class="btn" id="prev">← prev</button>
+        <button class="btn" id="next">next example →</button>
+        <span class="verdict" id="verdict"></span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="num">II · The heads</div>
+      <div>
+        <h2>Who looks at whom</h2>
+        <p>Every small square is one attention head. Row = the token asking (the query), column = the token being read (the key), darker = more attention. Pick a head to enlarge it, then hover over the input or the map.</p>
+      </div>
+    </div>
+    <div class="controls" style="margin-bottom:22px">
+      <div class="seg" id="kind">
+        <button data-k="cross" aria-pressed="true">Cross · decoder → encoder</button>
+        <button data-k="encoder_self">Encoder self</button>
+        <button data-k="decoder_self">Decoder self (masked)</button>
+      </div>
+    </div>
+    <div class="heads-layout">
+      <div class="grid" id="grid"></div>
+      <div class="focus">
+        <h3 id="focus-title">—</h3>
+        <div class="sub" id="focus-sub"></div>
+        <canvas id="big"></canvas>
+        <div class="readout" id="readout">&nbsp;</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="num">III · Training</div>
+      <div><h2>How it learned</h2><p>Accuracy is measured by letting the model generate on its own, one token at a time, on examples it has never seen.</p></div>
+    </div>
+    <div class="stat" id="stats"></div>
+    <div class="two">
+      <div><svg id="chart-acc" viewBox="0 0 520 240" width="100%"></svg>
+        <div class="legend"><span><i style="background:var(--ink)"></i>whole sequence correct</span><span><i style="background:var(--accent)"></i>tokens correct</span></div></div>
+      <div><svg id="chart-loss" viewBox="0 0 520 240" width="100%"></svg>
+        <div class="legend"><span><i style="background:var(--ink)"></i>training loss (label-smoothed)</span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="num">IV · Position</div>
+      <div><h2>Where am I?</h2><p>Attention ignores order, so every position gets a fingerprint of sine and cosine waves (§3.5). Rows are positions 0–47, columns are the 128 dimensions: fast waves on the left, slow ones on the right.</p></div>
+    </div>
+    <canvas id="pe" style="width:100%;height:auto;display:block;border:1px solid var(--rule)"></canvas>
+  </section>
+
+  <section>
+    <div class="sec-head"><div class="num">V · Reading notes</div><div><h2>What to look for</h2></div></div>
+    <div class="notes">
+      <p><b>Copy.</b> The cleanest pattern: some cross-attention head draws a diagonal — output position <i>i</i> reads input position <i>i</i>.</p>
+      <p><b>Reverse.</b> The same idea mirrored. Look for an anti-diagonal: the first output reads the last input.</p>
+      <p><b>Sort.</b> Position no longer tells you where to look; content does. Cross-attention lands on every copy of the letter being written, wherever it sits.</p>
+      <p><b>Addition.</b> To write a digit of the sum the model needs a column of digits from both numbers, plus the carry from the column to its right. Watch heads split that job between them.</p>
+      <p><b>Decoder self.</b> Everything above the diagonal is blank: the causal mask stops a position from seeing the future (§3.2.3).</p>
+      <p><b>Heads disagree.</b> No head is told what to do. Some become sharp pointers, some stay blurry, some look redundant. That is the point of having several (§3.2.2).</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span>Encoder–decoder Transformer · 2 layers · 4 heads · d<sub>model</sub> 128 · trained on a CPU</span>
+  <span><a href="https://github.com/abhiramiramadas/attention-atlas">source on GitHub</a> · paper: <a href="https://arxiv.org/abs/1706.03762">arXiv:1706.03762</a></span>
+</footer>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const state = { index: null, task: null, data: null, sample: 0, kind: "cross", layer: 0, head: 0, hover: null };
+const cache = {};
+
+// paper -> ink colour ramp
+const PAPER = [251, 248, 242], INK = [27, 34, 54];
+function shade(w) {
+  const t = Math.pow(Math.min(Math.max(w, 0), 1), 0.7);
+  return PAPER.map((p, i) => Math.round(p + (INK[i] - p) * t));
+}
+
+async function load(path) {
+  if (!cache[path]) cache[path] = fetch(path).then((r) => { if (!r.ok) throw new Error(path); return r.json(); });
+  return cache[path];
+}
+
+function pct(x) { return (x * 100).toFixed(x >= 0.999 ? 0 : 1) + "%"; }
+
+function axes(kind, s) {
+  // rows: who is asking; cols: who is being read
+  if (kind === "encoder_self") return { rows: s.src, cols: s.src, rowName: "input", colName: "input" };
+  if (kind === "decoder_self") return { rows: s.pred, cols: s.dec_in, rowName: "writing", colName: "already written" };
+  return { rows: s.pred, cols: s.src, rowName: "writing", colName: "input" };
+}
+
+function renderTasks() {
+  const nav = $("#tasks");
+  nav.innerHTML = "";
+  for (const name of state.index.order) {
+    const t = state.index.tasks[name];
+    const b = document.createElement("button");
+    b.setAttribute("aria-pressed", name === state.task);
+    b.innerHTML = `<span class="t">${t.title}</span><span class="s">${pct(t.final.seq_acc)} exact · ${t.steps.toLocaleString()} steps</span>`;
+    b.onclick = () => selectTask(name);
+    nav.appendChild(b);
+  }
+}
+
+async function selectTask(name) {
+  state.task = name; state.sample = 0; state.layer = 0; state.head = 0;
+  renderTasks();
+  state.data = await load(`data/${name}.json`);
+  $("#task-title").textContent = state.data.title;
+  $("#task-desc").textContent = state.data.description + ` Trained for ${state.data.steps.toLocaleString()} steps in ${Math.round(state.data.train_seconds)} s on a CPU.`;
+  renderStats(); renderCharts(); renderSample();
+}
+
+function renderSample() {
+  const s = state.data.samples[state.sample];
+  const tok = (t, cls, i, role) => `<div class="tok ${cls}" data-role="${role}" data-i="${i}">${t}</div>`;
+  $("#src").innerHTML = s.src.map((t, i) => tok(t, "", i, "src")).join("");
+  $("#pred").innerHTML = s.pred.map((t, i) => tok(t, t === s.target[i] ? "" : "bad", i, "pred")).join("");
+  const ok = s.pred.every((t, i) => t === s.target[i]);
+  const v = $("#verdict");
+  v.className = "verdict" + (ok ? "" : " bad");
+  v.textContent = ok ? `✓ correct · example ${state.sample + 1} of ${state.data.samples.length}` : `✗ expected ${s.target.join("")}`;
+  document.querySelectorAll(".tok").forEach((el) => {
+    el.onmouseenter = () => { state.hover = { role: el.dataset.role, i: +el.dataset.i }; drawBig(); };
+    el.onmouseleave = () => { state.hover = null; drawBig(); };
+  });
+  renderGrid(); drawBig();
+}
+
+function drawSmall(canvas, m) {
+  const R = m.length, C = m[0].length;
+  canvas.width = C; canvas.height = R;
+  const ctx = canvas.getContext("2d"), img = ctx.createImageData(C, R);
+  m.forEach((row, r) => row.forEach((w, c) => {
+    const [a, b, d] = shade(w), k = (r * C + c) * 4;
+    img.data[k] = a; img.data[k + 1] = b; img.data[k + 2] = d; img.data[k + 3] = 255;
+  }));
+  ctx.putImageData(img, 0, 0);
+}
+
+function sharpness(m) {
+  // mean of each row's max weight: 1 = a pointer, 1/n = uniform blur
+  return m.reduce((a, row) => a + Math.max(...row), 0) / m.length;
+}
+
+function renderGrid() {
+  const maps = state.data.samples[state.sample].attention[state.kind];
+  const heads = maps[0].length;
+  const grid = $("#grid");
+  grid.style.gridTemplateColumns = `repeat(${heads}, 1fr)`;
+  grid.innerHTML = "";
+  maps.forEach((layer, L) => {
+    const h = document.createElement("div");
+    h.className = "rowhead"; h.textContent = `Layer ${L + 1}`;
+    grid.appendChild(h);
+    layer.forEach((m, H) => {
+      const cell = document.createElement("div");
+      cell.className = "cell" + (L === state.layer && H === state.head ? " on" : "");
+      const cv = document.createElement("canvas");
+      drawSmall(cv, m);
+      cell.appendChild(cv);
+      cell.insertAdjacentHTML("beforeend", `<div class="cap"><span>head ${H + 1}</span><span title="average peak weight">${Math.round(sharpness(m) * 100)}</span></div>`);
+      cell.onclick = () => { state.layer = L; state.head = H; renderGrid(); drawBig(); };
+      grid.appendChild(cell);
+    });
+  });
+}
+
+function drawBig() {
+  const s = state.data.samples[state.sample];
+  const m = s.attention[state.kind][state.layer][state.head];
+  const ax = axes(state.kind, s);
+  const kindName = { cross: "cross-attention", encoder_self: "encoder self-attention", decoder_self: "decoder self-attention" }[state.kind];
+  $("#focus-title").textContent = `Layer ${state.layer + 1}, head ${state.head + 1}`;
+  $("#focus-sub").textContent = `${kindName} · rows: ${ax.rowName} · columns: ${ax.colName}`;
+
+  const cv = $("#big"), dpr = window.devicePixelRatio || 1;
+  const R = m.length, C = m[0].length, pad = 34;
+  const W = cv.clientWidth || 520, cell = Math.floor((W - pad - 4) / C), H = pad + cell * R + 4;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + "px";
+  const ctx = cv.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "500 13px JetBrains Mono, monospace";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+  // which row/col to emphasise
+  let hr = -1, hc = -1;
+  const hv = state.hover;
+  if (hv) {
+    if (hv.role === "cell") { hr = hv.r; hc = hv.c; }
+    else if (hv.role === "pred" && state.kind !== "encoder_self") hr = hv.i;
+    else if (hv.role === "src" && state.kind === "encoder_self") hr = hv.i;
+    else if (hv.role === "src" && state.kind === "cross") hc = hv.i;
+  }
+
+  for (let c = 0; c < C; c++) {
+    ctx.fillStyle = c === hc ? "#b8431b" : "#5b6072";
+    ctx.fillText(ax.cols[c] === "<s>" ? "▸" : ax.cols[c], pad + c * cell + cell / 2, pad / 2);
+  }
+  for (let r = 0; r < R; r++) {
+    ctx.fillStyle = r === hr ? "#b8431b" : "#5b6072";
+    ctx.fillText(ax.rows[r], pad / 2, pad + r * cell + cell / 2);
+    for (let c = 0; c < C; c++) {
+      const w = m[r][c], [a, b, d] = shade(w);
+      const dim = (hr >= 0 && r !== hr) || (hc >= 0 && c !== hc);
+      ctx.globalAlpha = dim ? 0.28 : 1;
+      ctx.fillStyle = `rgb(${a},${b},${d})`;
+      ctx.fillRect(pad + c * cell + 1, pad + r * cell + 1, cell - 2, cell - 2);
+      ctx.globalAlpha = 1;
+      if (cell > 34 && w >= 0.1 && !dim) {
+        ctx.fillStyle = w > 0.5 ? "#f3eee4" : "#1b2236";
+        ctx.font = "11px JetBrains Mono, monospace";
+        ctx.fillText(w.toFixed(2).replace(/^0/, ""), pad + c * cell + cell / 2, pad + r * cell + cell / 2);
+        ctx.font = "500 13px JetBrains Mono, monospace";
+      }
+    }
+  }
+  if (hr >= 0 && hc >= 0) {
+    ctx.strokeStyle = "#b8431b"; ctx.lineWidth = 2;
+    ctx.strokeRect(pad + hc * cell + 1, pad + hr * cell + 1, cell - 2, cell - 2);
+  }
+  cv._geom = { pad, cell, R, C };
+
+  // readout + highlight tokens
+  document.querySelectorAll(".tok.hl").forEach((e) => e.classList.remove("hl"));
+  const ro = $("#readout");
+  if (hr >= 0) {
+    const row = m[hr], top = row.map((w, i) => [w, i]).sort((x, y) => y[0] - x[0]).slice(0, 3);
+    const msg = hc >= 0
+      ? `“${ax.rows[hr]}” (pos ${hr}) → “${ax.cols[hc]}” (pos ${hc}): <b>${(m[hr][hc] * 100).toFixed(1)}%</b>`
+      : `while ${state.kind === "encoder_self" ? "reading" : "writing"} “${ax.rows[hr]}” it looks at ` + top.map(([w, i]) => `“${ax.cols[i]}”<sub>${i}</sub> <b>${Math.round(w * 100)}%</b>`).join(", ");
+    ro.innerHTML = msg;
+    if (state.kind !== "decoder_self") {
+      const srcEls = document.querySelectorAll("#src .tok");
+      const target = hc >= 0 ? hc : top[0][1];
+      if (state.kind === "cross" || state.kind === "encoder_self") srcEls[target]?.classList.add("hl");
+    }
+  } else {
+    ro.innerHTML = "&nbsp;";
+  }
+}
+
+$("#big").addEventListener("mousemove", (e) => {
+  const g = e.target._geom; if (!g) return;
+  const rect = e.target.getBoundingClientRect();
+  const c = Math.floor((e.clientX - rect.left - g.pad) / g.cell), r = Math.floor((e.clientY - rect.top - g.pad) / g.cell);
+  const next = r >= 0 && r < g.R && c >= 0 && c < g.C ? { role: "cell", r, c } : null;
+  if (JSON.stringify(next) !== JSON.stringify(state.hover)) { state.hover = next; drawBig(); }
+});
+$("#big").addEventListener("mouseleave", () => { state.hover = null; drawBig(); });
+
+function renderStats() {
+  const d = state.data;
+  $("#stats").innerHTML = [
+    [pct(d.final.seq_acc), "sequences exactly right"],
+    [pct(d.final.token_acc), "tokens right"],
+    [(d.params / 1000).toFixed(0) + "K", "parameters"],
+    [Math.round(d.train_seconds) + " s", "CPU training time"],
+  ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join("");
+}
+
+function lineChart(svg, series, { yMax = 1, yFmt = (v) => Math.round(v * 100) + "%" } = {}) {
+  const W = 520, H = 240, L = 44, B = 26, T = 10, Rr = 10;
+  const h = state.data.history, xMax = h[h.length - 1].step;
+  const x = (s) => L + (s / xMax) * (W - L - Rr), y = (v) => T + (1 - v / yMax) * (H - T - B);
+  let out = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = (yMax * i) / 4;
+    out += `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="#cfc6b4" stroke-width="${i ? 0.6 : 1}"/>`;
+    out += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${yFmt(v)}</text>`;
+  }
+  for (let i = 0; i <= 4; i++) {
+    const s = Math.round((xMax * i) / 4);
+    out += `<text x="${x(s)}" y="${H - 6}" text-anchor="middle">${s.toLocaleString()}</text>`;
+  }
+  for (const { key, color, width } of series) {
+    const pts = h.map((p) => `${x(p.step).toFixed(1)},${y(Math.min(p[key], yMax)).toFixed(1)}`).join(" ");
+    out += `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round"/>`;
+  }
+  svg.innerHTML = out;
+}
+
+function renderCharts() {
+  lineChart($("#chart-acc"), [
+    { key: "token_acc", color: "#b8431b", width: 1.5 },
+    { key: "seq_acc", color: "#1b2236", width: 2 },
+  ]);
+  const maxLoss = Math.ceil(Math.max(...state.data.history.map((p) => p.loss)));
+  lineChart($("#chart-loss"), [{ key: "loss", color: "#1b2236", width: 2 }], { yMax: maxLoss, yFmt: (v) => v.toFixed(1) });
+}
+
+function renderPE() {
+  const pe = state.index.positional_encoding, R = pe.length, C = pe[0].length, s = 6;
+  const cv = $("#pe"); cv.width = C * s; cv.height = R * s;
+  const ctx = cv.getContext("2d");
+  pe.forEach((row, r) => row.forEach((v, c) => {
+    // -1 .. 1 : accent .. paper .. ink
+    const t = Math.abs(v), base = v >= 0 ? INK : [184, 67, 27];
+    const col = PAPER.map((p, i) => Math.round(p + (base[i] - p) * t));
+    ctx.fillStyle = `rgb(${col})`; ctx.fillRect(c * s, r * s, s, s);
+  }));
+}
+
+document.querySelectorAll("#kind button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#kind button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  state.kind = b.dataset.k; renderGrid(); drawBig();
+});
+$("#next").onclick = () => { state.sample = (state.sample + 1) % state.data.samples.length; renderSample(); };
+$("#prev").onclick = () => { state.sample = (state.sample - 1 + state.data.samples.length) % state.data.samples.length; renderSample(); };
+window.addEventListener("resize", () => state.data && drawBig());
+
+(async () => {
+  try {
+    state.index = await load("data/index.json");
+    renderPE();
+    await selectTask(state.index.order[0]);
+    // start on the most telling cross-attention head for this sample: the sharpest one
+    pickSharpest();
+  } catch (e) {
+    $("#main").innerHTML = `<div class="err">Couldn't load the data (${e.message}).<br>Open this page through a local server:<br><br>cd docs &amp;&amp; python -m http.server 8000</div>`;
+  }
+})();
+
+function pickSharpest() {
+  const maps = state.data.samples[state.sample].attention[state.kind];
+  let best = -1;
+  maps.forEach((layer, L) => layer.forEach((m, H) => { const s = sharpness(m); if (s > best) { best = s; state.layer = L; state.head = H; } }));
+  renderGrid(); drawBig();
+}
+const _select = selectTask;
+selectTask = async (n) => { await _select(n); pickSharpest(); };
+</script>
+</body>
+</html>
