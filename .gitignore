@@ -4,3 +4,4 @@ checkpoints/
 train_log.txt
 .pytest_cache/
 .venv/
+train_log*.txt
