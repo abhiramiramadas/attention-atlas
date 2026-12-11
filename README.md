@@ -32,6 +32,29 @@ All four tasks are trained on a laptop-class CPU in **about 6 minutes total**, u
 
 ---
 
+## Experiments: what the heads do, and whether the model needs them
+
+A pretty attention map doesn't prove a head matters ([Jain & Wallace, 2019](https://arxiv.org/abs/1902.10186)). So [`atlas/experiments.py`](atlas/experiments.py) retrains every task with 3 seeds and measures two things for every head on 500 fresh examples: **how strongly and consistently** it follows a pattern, and **how much accuracy drops** when it is switched off. Full tables: **[EXPERIMENTS.md](EXPERIMENTS.md)**. Re-run it from the *Experiments* workflow, or `python -m atlas.experiments`.
+
+| Task | The pattern, measured | Switch off that one head | Switch off its whole block |
+|---|---|---|---|
+| Copy | a cross-attention head puts 100% of its attention on the diagonal, on every input (± 0.00) | 0% accuracy lost | **100% lost** (first cross-attention block) |
+| Reverse | anti-diagonal, 100% (± 0.01) | ≤ 0.2% lost | **~100% lost** (same block) |
+| Sort | same-letter attention, 93–94% (± 0.02–0.03) | ≤ 0.2% lost | **98% lost** (second cross-attention block) |
+| Addition | matching digit columns, 93–100% | 3–44% lost, depending on the seed | 97% lost |
+
+What that shows:
+
+- **The patterns are real and stable.** The signature head follows its pattern on essentially every input, not just the examples shown in the atlas.
+- **Heads back each other up.** For copy, reverse and sort, no single head is necessary, but the block it sits in is. Looking at one head at a time would wrongly suggest they do nothing. This matches [Michel et al., 2019](https://arxiv.org/abs/1905.10650), who found most heads in large models can be removed one at a time, while encoder–decoder attention depends most on having several heads.
+- **Position vs content lives in different layers.** Copy and reverse route by position in the *first* cross-attention block. Sort, which routes by letter, depends on the *second*.
+- **The role is stable, the head isn't.** Across seeds, the same pattern always appears, but in a different head number (for example, `cross0.h3` vs `cross0.h0`), because heads start out interchangeable.
+- **Addition is the fragile one.** Almost every head matters, and one seed reached only 90.6% exact sums, so the 100% in the table above is a good seed, not a guarantee.
+
+These are tiny models on toy tasks with exact answers, which is what makes clean measurements possible. They are not claims about large language models.
+
+---
+
 ## What's inside
 
 ```
@@ -39,6 +62,7 @@ atlas/
   model.py    the Transformer: attention, multi-head, positional encoding, encoder, decoder
   tasks.py    copy / reverse / sort / addition data generators
   train.py    training loop + exports every attention map to docs/data/
+  experiments.py  head patterns across inputs, single-head and whole-block ablations, 3 seeds
   figure.py   renders the images in this README
 docs/
   index.html  the interactive atlas (no build step, no framework)

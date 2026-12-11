@@ -218,7 +218,8 @@ def write_report(data):
     for b in blocks:
         lost = [statistics.mean(r["block_ablation"][b] for r in data["tasks"][t]) for t in tasks]
         pat = [statistics.mean(r["block_pattern"].get(b, 0.0) for r in data["tasks"][t]) for t in tasks]
-        L.append(f"| `{b}` | " + " | ".join(f"{x:.1%}" for x in lost) + " | " + " | ".join(f"{x:.2f}" for x in pat) + " |")
+        shown = [f"{x:.2f}" if b.startswith("cross") else "–" for x in pat]   # signature patterns read the input
+        L.append(f"| `{b}` | " + " | ".join(f"{x:.1%}" for x in lost) + " | " + " | ".join(shown) + " |")
     L += ["", "## 4. Same role, different head?", ""]
     for t in tasks:
         hs = [r["best_head"] for r in data["tasks"][t]]
@@ -253,7 +254,11 @@ def write_report(data):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    ap.add_argument("--report-only", action="store_true", help="rebuild the report from docs/data/experiments.json")
     args = ap.parse_args()
+    if args.report_only:
+        write_report(json.loads((ROOT / "docs" / "data" / "experiments.json").read_text()))
+        return
     torch.set_num_threads(max(1, torch.get_num_threads()))
     data = run(args.seeds)
     (ROOT / "docs" / "data" / "experiments.json").write_text(json.dumps(data, separators=(",", ":")))
