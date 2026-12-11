@@ -1,0 +1,36 @@
+name: Experiments
+
+# Retrains every task with several seeds, measures head patterns and ablations, and commits
+# EXPERIMENTS.md, docs/data/experiments.json and assets/ablation.png. Anyone can re-run it.
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Space-separated seeds"
+        default: "0 1 2"
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install matplotlib pytest
+      - run: python -m pytest -q
+      - run: python -m atlas.experiments --seeds ${{ inputs.seeds }}
+      - name: Commit
+        run: |
+          git config user.name "Abhirami"
+          git config user.email "abhiramiramadas2004@gmail.com"
+          git add EXPERIMENTS.md docs/data/experiments.json assets/ablation.png
+          git diff --cached --quiet || git commit -m "Experiment results"
+          git pull --rebase
+          git push

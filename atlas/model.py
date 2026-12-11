@@ -55,6 +55,7 @@ class MultiHeadAttention(nn.Module):
         self.w_o = nn.Linear(d_model, d_model)
         self.dropout = nn.Dropout(dropout)
         self.last_attn: torch.Tensor | None = None  # (B, h, Lq, Lk), for inspection
+        self.head_mask: torch.Tensor | None = None  # (h,) of 0/1: switch heads off for ablation experiments
 
     def _split(self, x):
         B, L, _ = x.shape
@@ -64,6 +65,8 @@ class MultiHeadAttention(nn.Module):
         q, k, v = self._split(self.w_q(query)), self._split(self.w_k(key)), self._split(self.w_v(value))
         out, attn = scaled_dot_product_attention(q, k, v, mask, self.dropout)
         self.last_attn = attn.detach()
+        if self.head_mask is not None:
+            out = out * self.head_mask.view(1, -1, 1, 1)
         B, _, L, _ = out.shape
         return self.w_o(out.transpose(1, 2).contiguous().view(B, L, self.h * self.d_k))
 

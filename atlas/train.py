@@ -58,7 +58,7 @@ def export_samples(model: Transformer, task: Task, rng: random.Random, k: int = 
     return out
 
 
-def train_task(task: Task, steps: int | None = None, batch: int | None = None, warmup: int | None = None, seed: int = 0, log_every: int = 100):
+def train_task(task: Task, steps: int | None = None, batch: int | None = None, warmup: int | None = None, seed: int = 0, log_every: int = 100, export: bool = True):
     torch.manual_seed(seed)
     rng, eval_rng = random.Random(seed), random.Random(seed + 1)
     steps = steps or task.steps
@@ -92,6 +92,8 @@ def train_task(task: Task, steps: int | None = None, batch: int | None = None, w
 
     tok, seq = evaluate(model, task, eval_rng, n=1000)
     print(f"  final (1000 held-out examples): token {tok:.1%} | sequence {seq:.1%}")
+    if not export:
+        return model, {"token_acc": tok, "seq_acc": seq}
 
     CKPT.mkdir(exist_ok=True)
     torch.save({"config": model.config_dict(), "state": model.state_dict()}, CKPT / f"{task.name}.pt")
