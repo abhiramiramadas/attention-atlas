@@ -121,8 +121,32 @@ def ablate(model, task, src, tgt):
     return base, drops
 
 
+def ablate_blocks(model, task, src, tgt, base):
+    """Switch off every head in one attention block at once (catches heads that back each other up)."""
+    blocks = {}
+    for hid, mha, h in heads(model):
+        blocks.setdefault(hid.split(".")[0], mha)
+    drops = {}
+    for name, mha in blocks.items():
+        mha.head_mask = torch.zeros(mha.h)
+        drops[name] = round(base - seq_acc(model, task, src, tgt), 4)
+        mha.head_mask = None
+    return drops
+
+
+def block_pattern(patterns, name):
+    """Strongest score for a pattern within each attention block: compares layers."""
+    out = {}
+    for h, v in patterns.items():
+        if name in v:
+            b = h.split(".")[0]
+            out[b] = max(out.get(b, 0.0), v[name][0])
+    return out
+
+
 def best(patterns, name):
-    cand = [(v[name][0], h) for h, v in patterns.items() if name in v]
+    # the signature patterns are about reading the input, so only cross-attention heads compete
+    cand = [(v[name][0], h) for h, v in patterns.items() if name in v and h.startswith("cross")]
     return max(cand) if cand else (None, None)
 
 
@@ -140,8 +164,10 @@ def run(seeds):
             src, tgt_in, tgt = task.batch(N_EVAL, rng)
             pats = head_patterns(model, task, src, tgt_in, tgt)
             base, drops = ablate(model, task, src, tgt)
+            block_drops = ablate_blocks(model, task, src, tgt, base)
             score, head = best(pats, KEY_PATTERN[name])
             per_seed.append({"seed": seed, "seq_acc": base, "final": final, "patterns": pats, "ablation": drops,
+                             "block_ablation": block_drops, "block_pattern": block_pattern(pats, KEY_PATTERN[name]),
                              "key_pattern": KEY_PATTERN[name], "best_head": head, "best_score": score,
                              "best_head_drop": drops.get(head)})
             print(f"  {name} seed {seed}: acc {base:.1%}; best {KEY_PATTERN[name]} head {head} "
@@ -182,7 +208,18 @@ def write_report(data):
         if max(avg[t][h] for t in tasks) >= 0.05:
             L.append(f"| `{h}` | " + " | ".join(f"{avg[t][h]:.1%}" for t in tasks) + " |")
     L += ["", "![Accuracy lost per head](assets/ablation.png)", "",
-          "## 3. Same role, different head?", ""]
+          "## 3. Layers compared: switch off a whole block", "",
+          "Single-head ablation misses heads that back each other up. Here every head in one block is "
+          "switched off at once (mean accuracy lost over seeds), next to the block's strongest "
+          "signature-pattern score.", "",
+          "| Block | " + " | ".join(f"{t} lost" for t in tasks) + " | " + " | ".join(f"{t} pattern" for t in tasks) + " |",
+          "|---|" + "---:|" * (2 * len(tasks))]
+    blocks = list(data["tasks"][tasks[0]][0]["block_ablation"])
+    for b in blocks:
+        lost = [statistics.mean(r["block_ablation"][b] for r in data["tasks"][t]) for t in tasks]
+        pat = [statistics.mean(r["block_pattern"].get(b, 0.0) for r in data["tasks"][t]) for t in tasks]
+        L.append(f"| `{b}` | " + " | ".join(f"{x:.1%}" for x in lost) + " | " + " | ".join(f"{x:.2f}" for x in pat) + " |")
+    L += ["", "## 4. Same role, different head?", ""]
     for t in tasks:
         hs = [r["best_head"] for r in data["tasks"][t]]
         L.append(f"- **{t}**: strongest {data['tasks'][t][0]['key_pattern']} head per seed: "
