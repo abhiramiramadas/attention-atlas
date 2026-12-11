@@ -8,9 +8,9 @@ Attention weights show where a head *looks*, not what the model *uses*. So each 
 
 | Task | Pattern | Seed | Accuracy | Head with the strongest pattern | Pattern mass (mean ± std over inputs) | Accuracy lost when that head is off |
 |---|---|---:|---:|---|---|---:|
-| copy | diagonal | 0 | 100.0% | `dec0.h2` | 1.00 ± 0.00 | 0.0% |
-| copy | diagonal | 1 | 100.0% | `dec0.h0` | 1.00 ± 0.00 | 0.0% |
-| copy | diagonal | 2 | 100.0% | `dec0.h0` | 1.00 ± 0.00 | 0.0% |
+| copy | diagonal | 0 | 100.0% | `cross0.h3` | 1.00 ± 0.00 | 0.0% |
+| copy | diagonal | 1 | 100.0% | `cross0.h3` | 1.00 ± 0.01 | 0.0% |
+| copy | diagonal | 2 | 100.0% | `cross0.h0` | 1.00 ± 0.00 | 0.0% |
 | reverse | anti-diagonal | 0 | 100.0% | `cross0.h2` | 1.00 ± 0.00 | 0.0% |
 | reverse | anti-diagonal | 1 | 99.4% | `cross0.h0` | 1.00 ± 0.01 | 0.2% |
 | reverse | anti-diagonal | 2 | 99.8% | `cross0.h0` | 1.00 ± 0.01 | 0.0% |
@@ -51,9 +51,22 @@ Accuracy lost when each head is switched off, averaged over seeds. Only heads co
 
 ![Accuracy lost per head](assets/ablation.png)
 
-## 3. Same role, different head?
+## 3. Layers compared: switch off a whole block
 
-- **copy**: strongest diagonal head per seed: `dec0.h2`, `dec0.h0`, `dec0.h0` (the role recurs; the head that takes it varies).
+Single-head ablation misses heads that back each other up. Here every head in one block is switched off at once (mean accuracy lost over seeds), next to the block's strongest signature-pattern score.
+
+| Block | copy lost | reverse lost | sort lost | add lost | copy pattern | reverse pattern | sort pattern | add pattern |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `enc0` | 0.0% | -0.1% | 1.3% | 96.3% | 0.10 | 0.00 | 0.29 | 0.00 |
+| `enc1` | 0.0% | -0.2% | 61.5% | 44.7% | 0.11 | 0.00 | 0.21 | 0.00 |
+| `dec0` | 63.3% | 63.7% | 0.2% | 95.8% | 1.00 | 0.00 | 0.00 | 0.00 |
+| `dec1` | 0.0% | -0.1% | 2.6% | 73.6% | 0.88 | 0.00 | 0.00 | 0.00 |
+| `cross0` | 100.0% | 99.7% | 73.1% | 71.3% | 1.00 | 1.00 | 0.43 | 0.74 |
+| `cross1` | 0.0% | 0.0% | 97.9% | 96.9% | 0.22 | 0.28 | 0.93 | 0.97 |
+
+## 4. Same role, different head?
+
+- **copy**: strongest diagonal head per seed: `cross0.h3`, `cross0.h3`, `cross0.h0` (the role recurs; the head that takes it varies).
 - **reverse**: strongest anti-diagonal head per seed: `cross0.h2`, `cross0.h0`, `cross0.h0` (the role recurs; the head that takes it varies).
 - **sort**: strongest same token head per seed: `cross1.h1`, `cross1.h3`, `cross1.h3` (the role recurs; the head that takes it varies).
 - **add**: strongest digit column head per seed: `cross1.h2`, `cross0.h1`, `cross1.h3` (the role recurs; the head that takes it varies).
