@@ -41,7 +41,7 @@ A pretty attention map doesn't prove a head matters ([Jain & Wallace, 2019](http
 | Copy | a cross-attention head puts 100% of its attention on the diagonal, on every input (± 0.00) | 0% accuracy lost | **100% lost** (first cross-attention block) |
 | Reverse | anti-diagonal, 100% (± 0.01) | ≤ 0.2% lost | **~100% lost** (same block) |
 | Sort | same-letter attention, 93–94% (± 0.02–0.03) | ≤ 0.2% lost | **98% lost** (second cross-attention block) |
-| Addition | matching digit columns, 93–100% | 3–44% lost, depending on the seed | 97% lost |
+| Addition | matching digit columns, 93–100% | 3–44% lost, depending on the seed | 71–97% lost, depending on the block |
 
 What that shows:
 
